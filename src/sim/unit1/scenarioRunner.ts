@@ -43,7 +43,7 @@ export function stepScenario(s: Unit1State, dt: number, ctx: StepContext): void 
   });
 
   run.checkClock += dt;
-  if (run.checkClock < CHECK_INTERVAL) return;
+  if (run.checkClock < CHECK_INTERVAL - 1e-9) return;
   const elapsed = run.checkClock;
   run.checkClock = 0;
 

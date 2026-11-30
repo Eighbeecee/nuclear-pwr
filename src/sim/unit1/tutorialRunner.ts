@@ -50,7 +50,7 @@ export function stepTutorial(s: Unit1State, dt: number, ctx: StepContext): void 
   if (!def) return;
   run.stepTime += dt;
   run.checkClock += dt;
-  if (run.checkClock < 1) return;
+  if (run.checkClock < 1 - 1e-9) return;
   const elapsed = run.checkClock;
   run.checkClock = 0;
 

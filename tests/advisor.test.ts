@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SimEngine } from '../src/engine/engine';
 import { INITIAL_CONDITIONS, type InitialCondition } from '../src/engine/types';
 import { createUnit1Model } from '../src/sim/unit1';
-import { ADVISOR_RULES, type Hint } from '../src/sim/unit1/advisor';
+import { ADVISOR_RULES, stepAdvisor, type Hint } from '../src/sim/unit1/advisor';
 import { SCREENS } from '../src/ui/layout/screens';
 
 function plant(ic: InitialCondition) {
@@ -70,5 +70,16 @@ describe('advisor', () => {
     p.e.restore(JSON.parse(JSON.stringify(snap)));
     p.run(5);
     expect(p.hints()).toEqual([]);
+  });
+
+  it('checks once per simulated second even when steps do not sum exactly to 1 s', () => {
+    const e = new SimEngine(createUnit1Model(), 'power-100');
+    const st = e.state as Parameters<typeof stepAdvisor>[0];
+    st.advisor.clock = 0;
+    // Ten steps of 0.1 s sum to 0.9999999999999999 in floating point.
+    for (let i = 0; i < 10; i++) stepAdvisor(st, 0.1);
+    expect(st.advisor.clock).toBe(0);
+    for (let i = 0; i < 9; i++) stepAdvisor(st, 0.1);
+    expect(st.advisor.clock).toBeGreaterThan(0.85);
   });
 });

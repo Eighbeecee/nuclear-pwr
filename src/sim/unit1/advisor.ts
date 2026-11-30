@@ -214,7 +214,7 @@ export function stepAdvisor(s: Unit1State, dt: number): void {
   const a = s.advisor;
   a.t += dt;
   a.clock += dt;
-  if (a.clock < 1) return;
+  if (a.clock < 1 - 1e-9) return;
   a.clock = 0;
   if (s.tutorial?.status === 'running') {
     a.since = {};

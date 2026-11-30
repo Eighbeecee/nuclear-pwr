@@ -70,6 +70,8 @@ export function renderWidget(w: Widget, ctx: UiContext, trends: TrendRegistry, t
       // No analog equivalent: the modern widget, restyled by the retro theme, spans the panel.
       r = renderWidgetInner(w, ctx, trends);
       (r.el as HTMLElement | SVGElement).classList.add('rw-wide');
+      // Trends and the 1/M plot become paper recorders.
+      if (w.kind === 'trend' || w.kind === 'invm') r.el.classList.add('rw-recorder');
     }
   } else r = renderWidgetInner(w, ctx, trends);
   (r.el as HTMLElement | SVGElement).dataset.ref = widgetRefs(w).join(' ');
@@ -379,7 +381,7 @@ function reactivityWidget(ctx: UiContext): Rendered {
   };
 }
 
-const PERMISSIVES = [
+export const PERMISSIVES = [
   ['RPS.P6', 'P-6', 'Source range trip blocked (IR > 1e-10 A)'],
   ['RPS.P10', 'P-10', 'At-power trips armed (> 10 %)'],
   ['RPS.LOW_SP_BLOCKED', 'Low SP', 'IR / PR 25 % trips blocked'],
