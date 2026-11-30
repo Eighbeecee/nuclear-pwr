@@ -6,7 +6,7 @@
 import { MAN_AUTO_OPTIONS, MODE_AUTO } from '../../control/pzrControl';
 import type { InputDef } from '../../engine/types';
 import { ROD_SELECT_CONTROL_SEQ, ROD_SELECT_OPTIONS } from '../core/rods';
-import { RCS_P_NOMINAL } from '../params';
+import { RCS_P_NOMINAL, ROD_SPEED_MANUAL, ROD_SPEED_MAX, ROD_SPEED_MIN } from '../params';
 import { PORV_AUTO } from '../primary/pressurizer';
 import { SECONDARY_INPUTS } from '../secondary/secondary';
 
@@ -22,6 +22,7 @@ export const INPUTS: InputDef[] = [
   { id: 'ROD.SELECT', label: 'Manual rods: bank', group: 'Reactor', kind: 'select', options: ROD_SELECT_OPTIONS, default: ROD_SELECT_CONTROL_SEQ },
   { id: 'ROD.OUT', label: 'Rods OUT', group: 'Reactor', kind: 'button', default: false },
   { id: 'ROD.IN', label: 'Rods IN', group: 'Reactor', kind: 'button', default: false },
+  { id: 'ROD.MAN_SPEED', label: 'Manual rod speed', group: 'Reactor', unit: 'steps/min', kind: 'analog', min: ROD_SPEED_MIN, max: ROD_SPEED_MAX, step: 4, default: ROD_SPEED_MANUAL },
   { id: 'CVCS.BORON.TARGET', label: 'Boron target', group: 'Reactor', unit: 'ppm', kind: 'analog', min: 0, max: 2500, step: 1, default: 1000 },
   // Protection and alarms
   { id: 'RPS.MANUAL_TRIP', label: 'Reactor trip', group: 'Protection', kind: 'button', default: false },

@@ -271,3 +271,21 @@ describe('primary system operation', () => {
     expect(h.messages().some((m) => m.startsWith('RHR cannot be placed in service'))).toBe(true);
   });
 });
+
+describe('manual rod speed', () => {
+  it('moves the rods at the operator’s chosen speed', () => {
+    const speedAt = (v: number) => {
+      const p = plant('hot-standby');
+      p.e.setInput('ROD.MODE', 0);
+      p.e.setInput('ROD.MAN_SPEED', v);
+      for (let i = 0; i < 10; i++) {
+        p.e.setInput('ROD.OUT', true);
+        p.e.stepOnce();
+      }
+      return p.tag('ROD.SPEED');
+    };
+    expect(speedAt(48)).toBe(48);
+    expect(speedAt(16)).toBe(16);
+    expect(speedAt(72)).toBe(72);
+  });
+});

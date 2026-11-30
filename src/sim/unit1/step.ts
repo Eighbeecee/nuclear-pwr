@@ -18,6 +18,8 @@ import {
   RHR_MAX_PRESSURE,
   RHR_MAX_TEMP,
   ROD_SPEED_MANUAL,
+  ROD_SPEED_MAX,
+  ROD_SPEED_MIN,
   ROD_STOP_PR_PCT,
   RWST_BORON_PPM,
   RWST_TEMP,
@@ -182,6 +184,9 @@ export function stepPlant(s: Unit1State, inputs: Readonly<InputValues>, dt: numb
     select = ROD_SELECT_CONTROL_SEQ;
   } else {
     s.rodCtl.moving = false;
+    // The operator's speed setting (automatic control keeps its own, proportional to the Tavg error).
+    const v = Number(inputs['ROD.MAN_SPEED']);
+    if (Number.isFinite(v) && v > 0) speed = Math.min(ROD_SPEED_MAX, Math.max(ROD_SPEED_MIN, v));
     const out = Boolean(inputs['ROD.OUT']);
     const ins = Boolean(inputs['ROD.IN']);
     direction = out === ins ? 0 : out ? 1 : -1;

@@ -66,6 +66,7 @@ export const SCREENS: Screen[] = [
           { kind: 'value', tag: 'ROD.TAVG_ERROR', warn: [-1.7, 1.7] },
           { kind: 'value', tag: 'ROD.SPEED' },
           { kind: 'select', input: 'ROD.SELECT' },
+          { kind: 'slider', input: 'ROD.MAN_SPEED' },
           { kind: 'button', input: 'ROD.OUT', label: '▲ Withdraw' },
           { kind: 'button', input: 'ROD.IN', label: '▼ Insert' },
         ],
