@@ -164,6 +164,19 @@ export const ADVISOR_RULES: Rule[] = [
       'The ΔT trip margin is small. Reduce load or lower Tavg, and check pressurizer pressure: low pressure shrinks the overtemperature margin.',
   },
   {
+    id: 'afd',
+    severity: 'info',
+    screen: 'reactor',
+    delay: 60,
+    check: (t) => {
+      if (!alarm(t, 'AFD') || b(t, 'RPS.TRIPPED')) return false;
+      const dev = n(t, 'NI.AFD') - n(t, 'NI.AFD.TARGET');
+      return dev < 0
+        ? `ΔI is ${fmt(-dev)} % below its target: power has moved down the core. Withdraw control bank D a few steps (and borate to hold Tavg), and expect xenon to swing it back over the next hours.`
+        : `ΔI is ${fmt(dev)} % above its target: power has moved up the core. Insert control bank D a few steps (and dilute to hold Tavg), and expect xenon to swing it back over the next hours.`;
+    },
+  },
+  {
     id: 'cst',
     severity: 'info',
     screen: 'secondary',

@@ -372,3 +372,11 @@
 .hdr-sound { display: flex; flex-direction: column; gap: 6px; }
 .hdr-menu-body .hdr-volume-row { flex-direction: row; align-items: center; gap: 8px; padding-left: 24px; }
 .hdr-volume { flex: 1; accent-color: var(--accent); }
+
+/* ---------------------------------------------------------------- Axial power shape (M11) */
+.w-axial { display: flex; flex-direction: column; gap: 4px; }
+.w-axial svg { width: 100%; max-width: 300px; height: auto; }
+.axial-bar { fill: var(--accent); }
+.axial-bar.high { fill: var(--warn); }
+.axial-avg { stroke: var(--muted); stroke-dasharray: 3 3; }
+.axial-label { font-size: 10px; fill: var(--muted); }

@@ -3,6 +3,7 @@ import type { AnnunciatorState } from '../../control/annunciator';
 import type { LevelCtlState, PressureCtlState } from '../../control/pzrControl';
 import type { RodCtlState } from '../../control/rodControl';
 import type { TripId } from '../../control/rps';
+import type { AxialState } from '../core/axial';
 import type { CoreState } from '../core/core';
 import type { CvcsState } from '../primary/cvcs';
 import type { PzrState } from '../primary/pressurizer';
@@ -74,6 +75,8 @@ export interface ScenarioRun {
 
 export interface Unit1State {
   core: CoreState;
+  /** Axial power shape and per-node xenon (M11). */
+  axial: AxialState;
   rcs: RcsState;
   pzr: PzrState;
   cvcs: CvcsState;

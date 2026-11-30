@@ -134,3 +134,16 @@ describe('CVCS boron control', () => {
     expect(levelProgram(307)).toBe(55);
   });
 });
+
+describe('pressure-dependent coolant (M12)', () => {
+  it('loop water expands as pressure falls, so it surges into the pressurizer', () => {
+    const st = steadyRcs({ coreHeat: 3000, sink: 'sg', temp: 300, pumpsRunning: true, pressure: 15.5 });
+    const inputs = { coreHeat: 3000, rhrFlow: 0, sgTsat: [st.sgTsat, st.sgTsat], sgUaFactor: [1, 1] };
+    const steady = stepRcs(st.rcs, { ...inputs, pressure: 15.5 }, 0.05);
+    expect(Math.abs(steady)).toBeLessThan(1); // kg: steady at its own pressure
+    const dm = stepRcs(st.rcs, { ...inputs, pressure: 10 }, 0.05);
+    // About 1.5 % less dense at 10 MPa and 300 °C: about two tonnes leave the loops.
+    expect(dm).toBeLessThan(-1000);
+    expect(dm).toBeGreaterThan(-4000);
+  });
+});

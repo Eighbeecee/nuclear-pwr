@@ -53,3 +53,23 @@ describe('water properties', () => {
     expect(r.p).toBeGreaterThan(17);
   });
 });
+
+describe('compressed liquid at other pressures (M12)', () => {
+  it('matches IAPWS-97 off the nominal pressure and agrees with the nominal tables at 15.5 MPa', () => {
+    // Reference values from IAPWS-97.
+    expect(rhoL(100, 2.8)).toBeCloseTo(959.6, 0);
+    expect(hL(100, 2.8)).toBeCloseTo(421.1, 0);
+    expect(rhoL(250, 7)).toBeCloseTo(802.4, 0);
+    expect(hL(250, 7)).toBeCloseTo(1085.7, 0);
+    for (const t of [50, 150, 290, 320]) {
+      expect(rhoL(t, 15.5)).toBe(rhoL(t));
+      expect(hL(t, 15.5)).toBe(hL(t));
+    }
+  });
+
+  it('is denser and holds less enthalpy at higher pressure, and inverts consistently', () => {
+    expect(rhoL(290, 15.5)).toBeGreaterThan(rhoL(290, 9));
+    expect(hL(290, 15.5)).toBeLessThan(hL(290, 9));
+    for (const p of [1, 7, 12, 15.5, 18]) for (const t of [60, 200, 300]) expect(tFromHL(hL(t, p), p)).toBeCloseTo(t, 6);
+  });
+});

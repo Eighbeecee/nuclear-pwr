@@ -1,7 +1,11 @@
 """Generate src/sim/water/tables.ts from IAPWS-97 (pip install iapws).
 
-Saturation properties on a log-pressure grid, plus compressed-liquid
-properties at nominal RCS pressure on a temperature grid.
+Saturation properties on a log-pressure grid; compressed-liquid properties
+at nominal RCS pressure on a temperature grid; and compressed-liquid density
+and enthalpy on a pressure × temperature grid (M12). Above saturation at a
+grid pressure, the liquid values are extended linearly from the last two
+subcooled points (the RCS model keeps its nodes liquid; flashing is handled
+by the pressurizer).
 """
 import math
 from pathlib import Path
@@ -26,6 +30,32 @@ for t in range(5, 346, 5):
     w = IAPWS97(P=P_RCS, T=t + 273.15)
     liq.append((float(t), w.rho, w.h, w.cp))
 
+# Compressed liquid on a pressure × temperature grid (same temperatures as above).
+P_GRID = [0.1, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.5, 17.0, 19.0, 21.0]
+grid_rho, grid_h = [], []
+for p in P_GRID:
+    if p == P_RCS:
+        # The nominal row repeats the 1-D table, except above saturation (the last point is steam there).
+        tsat = IAPWS97(P=p, x=0).T - 273.15
+        row = [[r[1], r[2]] for r in liq if r[0] < tsat - 0.5]
+        while len(row) < len(liq):
+            a, b = row[-2], row[-1]
+            row.append([max(300.0, 2 * b[0] - a[0]), 2 * b[1] - a[1]])
+        grid_rho += [r[0] for r in row]
+        grid_h += [r[1] for r in row]
+        continue
+    tsat = IAPWS97(P=p, x=0).T - 273.15
+    row = []
+    for t in range(5, 346, 5):
+        if t < tsat - 0.5:
+            w = IAPWS97(P=p, T=t + 273.15)
+            row.append([w.rho, w.h])
+        else:
+            a, b = row[-2], row[-1]
+            row.append([max(300.0, 2 * b[0] - a[0]), 2 * b[1] - a[1]])
+    grid_rho += [r[0] for r in row]
+    grid_h += [r[1] for r in row]
+
 def arr(name, vals, fmt):
     body = ", ".join(fmt.format(v) for v in vals)
     return f"export const {name} = [{body}];\n"
@@ -48,6 +78,10 @@ src = [
     arr("LIQ_RHO", [r[1] for r in liq], "{:.5f}"),
     arr("LIQ_H", [r[2] for r in liq], "{:.5f}"),
     arr("LIQ_CP", [r[3] for r in liq], "{:.6f}"),
+    "\n/** Compressed liquid on a pressure × temperature grid (rows by pressure, columns as LIQ_T). */\n",
+    arr("LIQ2_P", P_GRID, "{:.4g}"),
+    arr("LIQ2_RHO", grid_rho, "{:.5f}"),
+    arr("LIQ2_H", grid_h, "{:.5f}"),
 ]
 OUT.write_text("".join(src))
 print(f"wrote {OUT}")

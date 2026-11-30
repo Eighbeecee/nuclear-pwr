@@ -346,3 +346,20 @@ export const RWST_BORON_PPM = 2400;
 export const RWST_TEMP = 30; // °C
 /** Main feedwater isolates after a reactor trip once Tavg falls below this (P-4 + low Tavg), °C. */
 export const FW_ISOLATION_TAVG = 295;
+
+// ---------------------------------------------------------------- Axial power shape (M11)
+
+/** Axial nodes and active core height, m. */
+export const AXIAL_NODES = 20;
+export const CORE_HEIGHT = 3.66;
+/** One-group migration area M² (m²) and the axial reflector savings (m). */
+export const AXIAL_MIGRATION_AREA = 0.0065;
+export const AXIAL_EXTRAPOLATION = 0.1;
+/** Target axial flux difference ΔI at full power (the equilibrium all-rods-out value), and the band about it, % of rated. */
+export const AFD_TARGET = -10;
+export const AFD_BAND = 5;
+/** Axial peak Fz of the full-power equilibrium shape (fuel temperatures are calibrated to it). */
+export const FZ_REF = 1.38;
+/** Overtemperature ΔT f(ΔI) penalty: none within ±OTDT_FDI_DEADBAND of the target, then this many % of rated ΔT per % of ΔI. */
+export const OTDT_FDI_DEADBAND = 12;
+export const OTDT_FDI_SLOPE = 2;

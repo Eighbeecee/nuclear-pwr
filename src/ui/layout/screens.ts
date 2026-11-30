@@ -92,6 +92,14 @@ export const SCREENS: Screen[] = [
         ],
       },
       {
+        title: 'Axial power',
+        widgets: [
+          { kind: 'axialShape' },
+          { kind: 'value', tag: 'CORE.FZ', warn: [0, 1.6], alarm: [0, 1.8] },
+          { kind: 'note', text: 'ΔI is the ex-core detectors’ top-minus-bottom power, % of rated. Keep it within ±5 % of its target: inserting control bank D pushes power down the core; xenon builds where power fell. Outside ±12 % of the target, the overtemperature ΔT trip setpoint comes down.' },
+        ],
+      },
+      {
         title: 'Boron',
         widgets: [
           { kind: 'value', tag: 'RCS.BORON.PPM', big: true },
@@ -323,6 +331,10 @@ export const SCREENS: Screen[] = [
       {
         title: 'Reactivity',
         widgets: [{ kind: 'trend', title: 'Reactivity', unit: 'pcm', pens: [{ tag: 'RX.RHO.XENON' }, { tag: 'RX.RHO.RODS' }, { tag: 'RX.RHO.DOPPLER' }, { tag: 'RX.RHO.MOD' }] }],
+      },
+      {
+        title: 'Axial',
+        widgets: [{ kind: 'trend', title: 'Axial flux difference', unit: '%', min: -30, max: 30, pens: [{ tag: 'NI.AFD' }, { tag: 'NI.AFD.TARGET' }] }],
       },
       {
         title: 'Startup',

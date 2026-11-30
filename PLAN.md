@@ -314,7 +314,7 @@ About 150 tests run in CI on every push (per-test timeout 60 s, since plant test
 
 ## 7. Milestones
 
-**Progress:** M0–M10 are complete.
+**Progress:** M0–M13 are complete.
 
 **Design direction (from M4 on):** the plant should be playable by one person. Physics stays detailed, but the operator surface stays small: routine plumbing is automatic, and controls exist only where the decision is interesting (rods, boron, load, pumps, turbine, safety systems). New features should follow this rule.
 
@@ -331,6 +331,9 @@ About 150 tests run in CI on every push (per-test timeout 60 s, since plant test
 | M8 | Tutorials | Guided tutorials 1–4 (section 4.1): step engine, tutorial panel, "show me" highlighting, 1/M plot, ECP readout, written operator guide |
 | M9 | Retro theme | Analog renderer for the same layout (needle dials, edgewise meters, strip-chart trends, lit annunciator tiles, toggles, rotary switches, pushbuttons), switchable per window from the header |
 | M10 | Balance and polish | Advisor (contextual hints outside the tutorials), keyboard shortcuts with a help overlay, alarm sounds, performance (hidden windows skip drawing; the engine runs about 1,000× real time), save compatibility across versions |
+| M11 | Axial power shape | A one-dimensional axial core (20 nodes): flux shape, bank tips, moderator temperature and xenon per node; axial flux difference (ΔI) and its target band; axial xenon oscillations; overtemperature ΔT penalised by ΔI (section 9) |
+| M12 | Pressure-dependent coolant properties | Coolant density and enthalpy at the actual RCS pressure rather than at 15.5 MPa (section 9) |
+| M13 | Shared sessions | Several people on different networks run one reactor together (section 9) |
 
 Each milestone ends with something runnable, so you can steer as we go. M1–M4 can each have a minimal debug UI before the real UI arrives in M5.
 
@@ -341,3 +344,66 @@ Each milestone ends with something runnable, so you can steer as we go. M1–M4 
 3. **Loops:** 2 loops for now.
 4. **Burnup selection:** not in scope.
 5. **Deployment:** GitHub Pages.
+
+## 9. Fidelity upgrades and shared sessions (M11–M13)
+
+### Axial power shape (M11)
+
+The core is point kinetics with one fuel and one moderator temperature: power has no shape. Real PWR operation is largely about the axial shape, so M11 adds one dimension:
+
+- **Neutronics**: one-group diffusion on 20 axial nodes (0.18 m), solved as an eigenvalue problem for the shape (a tridiagonal solve with a Wielandt shift, microseconds) every step, with point kinetics for the amplitude as now.
+- **Per node**: moderator temperature (the coolant heats up the channel from bottom to top, so the top runs hotter), fuel temperature, xenon and iodine, and the rod absorber: each bank's tip position cuts a node partly, so rods shade the top of the core.
+- **Axial flux difference** ΔI = (top − bottom) in % of rated power, from upper and lower ex-core detectors; a target band (±5 % about a target that drifts with burnup); an alarm outside the band.
+- **Axial xenon oscillations**: with xenon per node, a power change or a bank movement can start an oscillation with a period of about a day, which the operator damps with rods (and boron to hold the bank position).
+- **Protection**: the overtemperature ΔT setpoint is reduced as |ΔI| grows (the f(ΔI) penalty), as in a real plant.
+- **Calibration**: the bank worth curves, boron worth and the critical boron and ECP numbers stay as they are; the shape changes where power sits, not how much reactivity there is. The tests check the start-up and full-power numbers do not move.
+- **UI**: an axial shape widget, ΔI on the Reactor screen with its band, and ΔI in the trends; both themes (an edgewise ΔI meter on the retro desk).
+
+**What M11 and M12 changed in this plan:**
+- The shape is driven by each node's reactivity *relative to the core average* (the mean is removed), so the point model keeps every calibrated number: bank worths, boron worth, the ECP and critical boron are unchanged, and all the earlier tests pass untouched. Xenon is followed per node for the shape; the global xenon reactivity stays with the point model's lumped xenon.
+- The full-power shape comes out bottom-skewed (axial offset about −11 %, Fz about 1.4) from the moderator heating up the core; the ΔI target is that equilibrium (−10 % at full power, scaled with power) with a ±5 % band and an alarm above 50 % power.
+- The overtemperature ΔT penalty starts 12 % of ΔI either side of the target, at 2 % of rated ΔT per % of ΔI.
+- Xenon left out of balance oscillates with a period of about 29 hours and damps (the moderator coefficient is negative).
+- The fuel centreline estimate scales with Fz against its full-power value (1.38).
+- M12 adds a pressure × temperature table (0.1–21 MPa) for compressed liquid; the 15.5 MPa row repeats the old table, so nominal-pressure states are unchanged. The loops, pressurizer surge, spray and injection enthalpies and the steady states use the actual pressure.
+
+### Pressure-dependent coolant properties (M12)
+
+The RCS nodes take water properties at a fixed 15.5 MPa. M12 uses the IAPWS-97 compressed-liquid properties at the actual RCS pressure for density, enthalpy and specific heat:
+
+- coolant swells and shrinks with pressure as well as temperature, so pressurizer level responds to depressurisation;
+- subcooling and saturation margins are consistent with the property tables at low pressure (heat-up, cool-down, small-break LOCA, a stuck-open PORV);
+- the property lookups are tabulated once over pressure and temperature so the step stays fast.
+
+### Shared sessions (M13): several people on different networks, one reactor
+
+**Feasible, and the architecture already points that way.** The engine runs in a host (a shared or dedicated Web Worker) that talks to every window through one JSON message protocol: windows send inputs, commands and time controls; the host sends frames, history and replies (`engine/protocol.ts`, `engine/hub.ts`). A network connection can be one more port on that hub. Nothing in the physics or the UI needs to change.
+
+**Design: the host's browser is authoritative.**
+- One person *hosts*: their browser runs the engine as today. Others *join* and receive the same frames as a second local window would. There is one simulation, so there is nothing to keep in step and no desynchronisation.
+- **Transport: WebRTC data channels**, peer to peer, so the site can stay static on GitHub Pages. A data channel carries the existing messages unchanged (frames are a few kilobytes; ten a second is well within a home connection).
+- **Signalling**: peers need to exchange a connection offer once. A small signalling relay (a free-tier serverless function or a WebSocket worker, a few dozen lines) lets the host share a short room code. A no-server fallback copies the offer and answer as text (for example by chat).
+- **NAT traversal**: public STUN servers connect most home and mobile networks directly. Strict corporate or carrier NATs need a TURN relay, which costs money to run; offer it as optional configuration rather than a default.
+- **Alternative for always-on sessions**: the engine already runs in Node (the tests do), so a small Node server could host a session over WebSockets. This is the option for a persistent shared plant; it needs hosting, so it is a later step.
+
+**Control and roles.**
+- Roles mirror a real crew: shift supervisor (the host: time speed, pause, restart, save/load, scenarios, grid sessions, roles), and operators assigned to areas (for example reactor and rods; circulation and feed; turbines and electrical). An area's controls are live only for whoever holds it; everyone sees every screen. A *free-for-all* setting lets anyone operate anything.
+- Each input is tagged with who sent it; the event log shows names ("Anna: AZ-5"). Momentary buttons are held per person, so two people cannot leave a rod drive stuck on.
+- Time control stays with the host. At speeds above 1× everyone sees the same accelerated plant; the host can lock the speed to 1× for crew training.
+
+**Robustness.**
+- A joiner who drops reconnects and gets a fresh frame (the hub already sends one to a new port). If the host drops, the session pauses for the others; the host can hand over by saving and letting another person load and re-host.
+- Joining never sends the host anything but inputs and commands: a joiner cannot read files or run code on the host's machine. Room codes are short-lived and the host approves each joiner.
+
+**Steps.**
+1. A transport-neutral port in the hub; a WebRTC transport; the manual (copy-paste) signalling path; a two-browser test using the existing protocol tests.
+2. A signalling relay with room codes, a lobby panel (host, join, people, roles), names on inputs and in the log.
+3. Roles and control areas; host hand-over; optional TURN configuration.
+4. Optional: a Node session server for persistent sessions.
+
+**What M13 built** (steps 1–3; step 4, a Node session server, is left for later):
+- `engine/hub.ts`: buttons held per port (pressed while anyone holds them, released when a holder disconnects); `identify` names a port, and its actions go to the event log with the name (analog changes once they settle); `attach` adds a MessagePort from the window as one more port.
+- `engine/session/`: `wire.ts` (the two message channels, chunking for long messages, the `Link` interface), `policy.ts` (supervisor, operators by area, observers, open controls), `hostSession.ts` (admission, checking every message, frames at 10 a second with events merged, reconnects by token, hand-over), `joinSession.ts` (the joiner's client port and local gate), `rtc.ts` (data channels; invitation and reply codes, compressed), `relay.ts` (room codes through the relay).
+- `server/relay.mjs`: the signalling relay, plain Node.
+- UI: the **👥 Crew** panel (`ui/session/lobby.ts`), the join screen (`ui/session/joinScreen.ts`), locked controls and supervisor-only header items for joiners.
+- Areas for this plant: `sim/sessionAreas.ts`. Tests: `tests/session.test.ts`, `tests/relay.test.ts`, and the two-browser check `scripts/e2e-session.mjs`.

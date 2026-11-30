@@ -10,7 +10,8 @@ import { CORE, coreFlowFrac, loopTavg } from '../primary/rcs';
 import { sgLevels, trefFor, turbineLoad } from '../secondary/secondary';
 import { tsat } from '../water/water';
 import { fault } from './faults';
-import { loopDtPct } from './protection';
+import { loopDtPct, plantAfd } from './protection';
+import { AFD_BAND, AFD_TARGET } from '../params';
 import type { Unit1State } from './state';
 
 const R = 'Reactor';
@@ -26,6 +27,7 @@ export const ALARMS: AlarmDef[] = [
   { id: 'RIL', label: 'Rod insertion limit', group: R },
   { id: 'TAVG_DEV', label: 'Tavg–Tref deviation', group: R },
   { id: 'DT_MARGIN', label: 'ΔT trip margin low', group: R, log: true },
+  { id: 'AFD', label: 'Axial flux difference outside band', group: R, log: true },
   { id: 'BORON_CHG', label: 'Boron change in progress', group: R },
   { id: 'PZR_P_HIGH', label: 'Pressurizer pressure high', group: P },
   { id: 'PZR_P_LOW', label: 'Pressurizer pressure low', group: P },
@@ -81,7 +83,8 @@ export function activeAlarms(s: Unit1State): Record<string, boolean> {
     ROD_STOP: pr > ROD_STOP_PR_PCT,
     RIL: !s.core.tripped && pr > 2 && overlapCounter(s.core.rods) < rodInsertionLimit(pr),
     TAVG_DEV: online && Math.abs(tavg - trefFor(turbineLoad(sec))) > 2.8,
-    DT_MARGIN: atPower && (otdtSetpoint(tavg, s.pzr.p) - dtPct < 5 || opdtSetpoint(tavg) - dtPct < 5),
+    AFD: powerRangePct(s.core.kinetics.n) > 50 && Math.abs(plantAfd(s) - AFD_TARGET * (powerRangePct(s.core.kinetics.n) / 100)) > AFD_BAND,
+    DT_MARGIN: atPower && (otdtSetpoint(tavg, s.pzr.p, plantAfd(s)) - dtPct < 5 || opdtSetpoint(tavg) - dtPct < 5),
     BORON_CHG: s.cvcs.makeupMode !== MAKEUP_HOLD,
     PZR_P_HIGH: s.pzr.p > s.pzrSetpoint + 0.35,
     PZR_P_LOW: s.pzr.p < s.pzrSetpoint - 0.35,

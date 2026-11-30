@@ -452,3 +452,13 @@
 .theme-retro .rw-recorder, .theme-retro .rw-recorder .w-note { --muted: #d6dcd6; }
 .theme-retro .rw-recorder .trend-val, .theme-retro .rw-recorder .trend-title .w-unit { color: #f2efe4; }
 .theme-retro .log h2 { color: #e9e6da; }
+
+/* ---------------------------------------------------------------- Axial power meter bank (M11) */
+.rw-axial { display: flex; flex-direction: column; gap: 6px; }
+.rw-axial-svg { width: 100%; max-width: 360px; align-self: center; display: block; }
+.rw-axial-track { stroke: #b9b2a0; stroke-width: 1; }
+.rw-axial-avg { stroke: #1d4f9a; stroke-width: 1; stroke-dasharray: 3 2; }
+.rw-axial-end { font: 800 8px var(--mono); fill: #55534a; letter-spacing: 0.08em; }
+.rw-zone.alarm-band.faint { fill: rgba(179, 38, 30, 0.12); stroke: none; }
+.rw-axial-foot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; align-items: center; }
+.theme-retro .axial-bar { fill: #1d4f9a; }

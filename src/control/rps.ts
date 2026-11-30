@@ -17,6 +17,9 @@ import {
   IR_AMPS_PER_N,
   OPDT_K4,
   OPDT_K5,
+  AFD_TARGET,
+  OTDT_FDI_DEADBAND,
+  OTDT_FDI_SLOPE,
   OTDT_K1,
   OTDT_K2,
   OTDT_K3,
@@ -55,6 +58,8 @@ export interface RpsSignals {
   tavg: number;
   /** Largest loop ΔT as % of rated. */
   loopDtPct: number;
+  /** Axial flux difference ΔI, % of rated (for the overtemperature ΔT penalty). */
+  afd?: number;
   siActive: boolean;
 }
 
@@ -94,9 +99,13 @@ export const TRIPS = {
 } as const;
 export type TripId = keyof typeof TRIPS;
 
-/** Overtemperature ΔT setpoint, % of rated ΔT (protects against DNB). */
-export function otdtSetpoint(tavg: number, pzrPressure: number): number {
-  return Math.min(120, OTDT_K1 - OTDT_K2 * (tavg - TAVG_HFP) + OTDT_K3 * (pzrPressure - RCS_P_NOMINAL));
+/**
+ * Overtemperature ΔT setpoint, % of rated ΔT (protects against DNB). A large axial flux
+ * difference (power skewed to the top or bottom) reduces it: the f(ΔI) penalty.
+ */
+export function otdtSetpoint(tavg: number, pzrPressure: number, afd = AFD_TARGET): number {
+  const skew = Math.max(0, Math.abs(afd - AFD_TARGET) - OTDT_FDI_DEADBAND);
+  return Math.min(120, OTDT_K1 - OTDT_K2 * (tavg - TAVG_HFP) + OTDT_K3 * (pzrPressure - RCS_P_NOMINAL)) - OTDT_FDI_SLOPE * skew;
 }
 
 /** Overpower ΔT setpoint, % of rated ΔT (protects against excessive kW/m). */
@@ -113,7 +122,7 @@ export function activeTrips(sig: RpsSignals, perm: Permissives): TripId[] {
   if (!sig.lowSetpointsBlocked && sig.prPct > TRIP_PR_LOW_PCT) t.push('PR_LOW');
   if (!sig.lowSetpointsBlocked && sig.irAmps > (TRIP_IR_PCT / 100) * IR_AMPS_PER_N) t.push('IR_HIGH');
   if (sig.prPct > TRIP_PR_HIGH_PCT) t.push('PR_HIGH');
-  if (sig.loopDtPct > otdtSetpoint(sig.tavg, sig.pzrPressure)) t.push('OTDT');
+  if (sig.loopDtPct > otdtSetpoint(sig.tavg, sig.pzrPressure, sig.afd)) t.push('OTDT');
   if (sig.loopDtPct > opdtSetpoint(sig.tavg)) t.push('OPDT');
   if (sig.pzrPressure > TRIP_PZR_HIGH_P) t.push('PZR_P_HIGH');
   if (perm.p10 && sig.pzrPressure < TRIP_PZR_LOW_P) t.push('PZR_P_LOW');

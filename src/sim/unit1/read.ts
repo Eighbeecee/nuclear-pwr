@@ -19,7 +19,9 @@ import { scenarioSummary } from './scenarioSummary';
 import { bankDForCounter, criticalBoron, estimatedCriticalCounter, invMSummary } from './aids';
 import { tutorialSummary } from './tutorialSummary';
 import { averageMultiplier, BLOCK_SECONDS, dispatchAt, gridSummary, profit as gridProfit, score as gridScore } from './grid';
-import { loopDtPct, plantPermissives } from './protection';
+import { loopDtPct, plantAfd, plantPermissives } from './protection';
+import { axialOffset, axialPeak } from '../core/axial';
+import { AFD_TARGET } from '../params';
 import { rcsTotalMass, type Unit1State } from './state';
 
 const XE_EQ_100 = equilibriumXenon(1);
@@ -43,7 +45,12 @@ export function readPlant(s: Unit1State, out: TagValues): void {
   out['CORE.HEAT_TO_COOLANT.MW'] = s.coreHeat;
   out['CORE.KEFF'] = keff(c.rho.total);
   out['CORE.FUEL.TAVG'] = c.fuel.fuel;
-  out['CORE.FUEL.TCL'] = fuelCentreline(c);
+  out['CORE.FUEL.TCL'] = fuelCentreline(c, axialPeak(s.axial));
+  out['CORE.FZ'] = axialPeak(s.axial);
+  out['NI.AO'] = axialOffset(s.axial);
+  out['NI.AFD'] = plantAfd(s);
+  out['NI.AFD.TARGET'] = (AFD_TARGET * powerRangePct(n)) / 100;
+  out['CORE.AXIAL'] = JSON.stringify(s.axial.power.map((v) => Math.round(v * 1000) / 1000));
   out['CORE.CLAD.T'] = c.fuel.clad;
   out['CORE.TIN'] = rcs.t[LP]!;
   out['CORE.TOUT'] = rcs.t[CORE]!;
@@ -125,7 +132,7 @@ export function readPlant(s: Unit1State, out: TagValues): void {
   out['RPS.P11'] = perm.p11;
   out['RPS.LOW_SP_BLOCKED'] = s.rps.lowSetpointsBlocked;
   out['RPS.DT.PCT'] = loopDtPct(s);
-  out['RPS.OTDT.SP'] = otdtSetpoint(tavg, s.pzr.p);
+  out['RPS.OTDT.SP'] = otdtSetpoint(tavg, s.pzr.p, plantAfd(s));
   out['RPS.OPDT.SP'] = opdtSetpoint(tavg);
   out['ESF.SI.ACTIVE'] = s.esf.siActive;
   out['ESF.SI.FLOW'] = s.esf.siFlow;

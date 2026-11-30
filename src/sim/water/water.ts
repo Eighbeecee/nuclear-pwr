@@ -3,7 +3,11 @@
  * Units: MPa, °C, kg/m³, m³/kg, kJ/kg, kJ/(kg·K).
  */
 import {
+  LIQ2_H,
+  LIQ2_P,
+  LIQ2_RHO,
   LIQ_CP,
+  LIQ_P,
   LIQ_H,
   LIQ_RHO,
   LIQ_T,
@@ -82,36 +86,67 @@ function liqIndex(t: number): [number, number] {
   return [i, pos - i];
 }
 
-/** Liquid density at RCS pressure, kg/m³. Extrapolates linearly beyond the table. */
-export function rhoL(t: number): number {
+// ---------------------------------------------------------------- Pressure dependence (M12)
+
+const P2 = LIQ2_P;
+const P2_N = P2.length;
+/** Row (pressure) index and weight for pressure `p`; null at nominal RCS pressure (the 1-D tables apply). */
+function pRow(p: number | undefined): [number, number] | null {
+  if (p === undefined || p === LIQ_P) return null;
+  const pc = Math.min(P2[P2_N - 1]!, Math.max(P2[0]!, p));
+  let j = 0;
+  while (j < P2_N - 2 && P2[j + 1]! < pc) j++;
+  return [j, (pc - P2[j]!) / (P2[j + 1]! - P2[j]!)];
+}
+/** Value of a pressure × temperature table at row weight `pr` and temperature index `i` (+ fraction f). */
+function at2(tab: readonly number[], pr: [number, number], i: number, f: number): number {
+  const [j, w] = pr;
+  const a = tab[j * LIQ_N + i]! + (tab[j * LIQ_N + i + 1]! - tab[j * LIQ_N + i]!) * f;
+  const b = tab[(j + 1) * LIQ_N + i]! + (tab[(j + 1) * LIQ_N + i + 1]! - tab[(j + 1) * LIQ_N + i]!) * f;
+  return a + (b - a) * w;
+}
+
+/**
+ * Liquid density, kg/m³, at RCS pressure or at pressure `p` (MPa). Extrapolates
+ * linearly beyond the table.
+ */
+export function rhoL(t: number, p?: number): number {
   const [i, f] = liqIndex(t);
+  const pr = pRow(p);
+  if (pr) return at2(LIQ2_RHO, pr, i, f);
   return LIQ_RHO[i]! + (LIQ_RHO[i + 1]! - LIQ_RHO[i]!) * f;
 }
 
-/** Liquid specific enthalpy at RCS pressure, kJ/kg. */
-export function hL(t: number): number {
+/** Liquid specific enthalpy, kJ/kg, at RCS pressure or at pressure `p`. */
+export function hL(t: number, p?: number): number {
   const [i, f] = liqIndex(t);
+  const pr = pRow(p);
+  if (pr) return at2(LIQ2_H, pr, i, f);
   return LIQ_H[i]! + (LIQ_H[i + 1]! - LIQ_H[i]!) * f;
 }
 
-/** Liquid specific heat at RCS pressure, kJ/(kg·K). Consistent with the slope of `hL`. */
-export function cpL(t: number): number {
+/** Liquid specific heat, kJ/(kg·K). Consistent with the slope of `hL` at the same pressure. */
+export function cpL(t: number, p?: number): number {
   const [i] = liqIndex(t);
+  const pr = pRow(p);
+  if (pr) return (at2(LIQ2_H, pr, i, 1) - at2(LIQ2_H, pr, i, 0)) / LIQ_DT;
   return (LIQ_H[i + 1]! - LIQ_H[i]!) / LIQ_DT;
 }
 
-/** Temperature from liquid enthalpy (inverse of `hL`). */
-export function tFromHL(h: number): number {
+/** Temperature from liquid enthalpy (inverse of `hL` at the same pressure). */
+export function tFromHL(h: number, p?: number): number {
+  const pr = pRow(p);
+  const hAt = (k: number) => (pr ? at2(LIQ2_H, pr, k, 0) : LIQ_H[k]!);
   let lo = 0;
   let hi = LIQ_N - 1;
-  if (h <= LIQ_H[0]!) return LIQ_T0 + (h - LIQ_H[0]!) / cpL(LIQ_T0);
-  if (h >= LIQ_H[hi]!) return LIQ_T[hi]! + (h - LIQ_H[hi]!) / cpL(LIQ_T[hi]!);
+  if (h <= hAt(0)) return LIQ_T0 + (h - hAt(0)) / cpL(LIQ_T0, p);
+  if (h >= hAt(hi)) return LIQ_T[hi]! + (h - hAt(hi)) / cpL(LIQ_T[hi - 1]!, p);
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
-    if (LIQ_H[mid]! <= h) lo = mid;
+    if (hAt(mid) <= h) lo = mid;
     else hi = mid;
   }
-  return LIQ_T[lo]! + ((h - LIQ_H[lo]!) / (LIQ_H[hi]! - LIQ_H[lo]!)) * LIQ_DT;
+  return LIQ_T[lo]! + ((h - hAt(lo)) / (hAt(hi) - hAt(lo))) * LIQ_DT;
 }
 
 /** Tabulated cp, for reference (the model uses the enthalpy-consistent `cpL`). */

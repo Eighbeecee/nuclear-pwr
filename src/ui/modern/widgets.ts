@@ -8,6 +8,7 @@ import { gridForecastWidget, gridScoreWidget, gridSessionWidget } from './gridWi
 import { createMimic } from './mimic';
 import { retroWidget } from '../retro/widgets';
 import { invmWidget, tutorialsWidget } from './tutorialWidgets';
+import { axialShapeWidget } from './axialWidget';
 import { faultsWidget, scenarioListWidget, scenarioWidget } from './scenarioWidgets';
 import { TrendChart, type TrendRegistry } from './trend';
 
@@ -57,6 +58,8 @@ export function widgetRefs(w: Widget): string[] {
       return ['ROD.OVERLAP.COUNTER', 'ROD.INSERTION_LIMIT', 'ROD.CD.POS'];
     case 'reactivity':
       return ['RX.RHO.TOTAL'];
+    case 'axialShape':
+      return ['CORE.AXIAL', 'NI.AO', 'NI.AFD'];
     default:
       return [w.kind];
   }
@@ -100,6 +103,8 @@ function renderWidgetInner(w: Widget, ctx: UiContext, trends: TrendRegistry): Re
       return rodsWidget(ctx);
     case 'reactivity':
       return reactivityWidget(ctx);
+    case 'axialShape':
+      return axialShapeWidget(ctx);
     case 'permissives':
       return permissivesWidget(ctx);
     case 'trips':

@@ -29,6 +29,8 @@ export type Widget =
   /** Composite widgets with bespoke rendering. */
   | { kind: 'rods' }
   | { kind: 'reactivity' }
+  /** Axial power shape, axial offset and ΔI. */
+  | { kind: 'axialShape' }
   | { kind: 'permissives' }
   | { kind: 'trips' }
   | { kind: 'mimic' }

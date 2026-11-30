@@ -19,6 +19,8 @@ import { scenarioState } from './scenarioWidgets';
 import { createTutorialPanel } from './tutorialWidgets';
 import { TREND_SPANS, TrendRegistry } from './trend';
 import { renderWidget, type Rendered } from './widgets';
+import type { Crew } from '../session/crew';
+import { createLobby } from '../session/lobby';
 
 const QUICKSAVE_KEY = 'unit1.quicksave';
 const PREFS_KEY = 'unit1.prefs';
@@ -88,7 +90,12 @@ function saveTheme(t: Theme): void {
 }
 
 /** Mount the control-room interface. Returns a function that tears it down. */
-export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, opts: { session?: string } = {}): () => void {
+/** The interface currently mounted (mounting again replaces it). */
+let current: (() => void) | undefined;
+
+export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, opts: { session?: string; crew?: Crew } = {}): () => void {
+  current?.();
+  const crew = opts.crew;
   const prefs = loadPrefs();
   const theme = windowTheme();
   const cleanups: (() => void)[] = [];
@@ -166,6 +173,12 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
     window.open(url.toString(), `unit1-${Date.now()}`, 'popup,width=1400,height=900');
   };
   if (!client.shared) newWindow.hidden = true;
+
+  // Shared session (M13): the crew panel, and a chip saying who holds what.
+  const lobby = crew ? createLobby(crew) : undefined;
+  const crewBtn = h('button', { type: 'button', className: 'hdr-btn crew-btn', title: 'Shared session: run this plant with people on other computers' });
+  crewBtn.onclick = () => lobby?.toggle();
+  if (!crew) crewBtn.hidden = true;
 
   // Theme switch: rebuild this window's interface in the other theme (the plant keeps running).
   const themeBtn = h(
@@ -260,9 +273,13 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
     h('div', { className: 'hdr-time' }, clock, h('div', { className: 'hdr-speed' }, pauseBtn, ...speedBtns), rate),
     h('div', { className: 'hdr-chips' }, ...chips.map((c) => c.el), tripChip, scnChip, gridChip),
     newWindow,
+    crewBtn,
     themeBtn,
     menu,
   );
+  // Time, restarts and loading belong to the supervisor (the host) in a shared session.
+  for (const e of [resetBtn, icSelect]) e.classList.add('sup-only');
+  for (const e of menu.querySelectorAll('button')) if (/Quick load|Import/.test(e.textContent ?? '')) e.classList.add('sup-only');
 
   // ---------------------------------------------------------------- Tabs and screens
   const tabs = h('nav', { className: 'tabs', role: 'tablist' });
@@ -351,7 +368,9 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
   const events = h('ol', { className: 'log-list' });
   const sidebar = h('div', { className: 'sidebar' }, tutorial.el, advisor.el, ann.el, h('section', { className: 'log' }, h('h2', {}, 'Event log'), events));
 
-  root.replaceChildren(h('div', { className: `app theme-${theme}` }, header, tabs, h('div', { className: 'body' }, main, sidebar), help.el));
+  const appEl = h('div', { className: `app theme-${theme}` }, header, tabs, h('div', { className: 'body' }, main, sidebar), help.el);
+  if (lobby) appEl.append(lobby.el);
+  root.replaceChildren(appEl);
 
   // ---------------------------------------------------------------- Behaviour
   function log(text: string, kind: 'info' | 'warn' | 'error' | 'alarm' = 'info', simTime = frame.simTime): void {
@@ -364,6 +383,9 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
     pauseBtn.textContent = frame.paused ? '▶ Resume' : '❚❚ Pause';
     pauseBtn.classList.toggle('on', frame.paused);
     speedBtns.forEach((b, i) => b.classList.toggle('on', TIME_SCALES[i] === frame.timeScale && !frame.paused));
+    const timeLocked = Boolean(crew && !crew.supervisor);
+    pauseBtn.disabled = timeLocked;
+    speedBtns.forEach((b, i) => (b.disabled = timeLocked || Boolean(crew?.rules.lockSpeed && TIME_SCALES[i] !== 1)));
     // The highlighted Resume button already says the simulation is paused; keep the header on one line.
     rate.textContent = !frame.paused && frame.lagging ? `Lagging (${frame.actualRate.toFixed(0)}×)` : '';
     rate.classList.toggle('lag', frame.lagging);
@@ -467,7 +489,7 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
     // While auto-dispatch drives the turbine, keep the manual load setpoint on the target so
     // switching auto-dispatch off is bumpless.
     const target = f.tags['GRID.TARGET'];
-    if (f.inputs['GRID.AUTO_DISPATCH'] && typeof target === 'number' && Number.isFinite(target)) {
+    if (f.inputs['GRID.AUTO_DISPATCH'] && typeof target === 'number' && Number.isFinite(target) && (crew?.canOperate('TURB.LOAD.SP') ?? true)) {
       if (Math.abs(Number(f.inputs['TURB.LOAD.SP']) - target) > 0.5) client.setInput('TURB.LOAD.SP', target);
     }
     for (const e of f.events) {
@@ -566,7 +588,34 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
   window.addEventListener('pointerdown', onGesture);
   window.addEventListener('keydown', onKey);
 
+  /** Grey out controls this person may not operate (shared-session joiners). */
+  function markLocks(): void {
+    const joiner = crew?.mode === 'join';
+    appEl.classList.toggle('crew-joiner', joiner);
+    for (const e of main.querySelectorAll<HTMLElement>('[data-ref]')) {
+      const ids = (e.dataset.ref ?? '').split(' ').filter((id) => ctx.inputs.has(id));
+      const locked = joiner && ids.length > 0 && !ids.some((id) => crew!.canOperate(id));
+      e.classList.toggle('crew-locked', locked);
+      if (locked) e.title = 'Not your area in this session';
+    }
+  }
+  function updateCrew(): void {
+    if (!crew) return;
+    crewBtn.textContent = `👥 ${crew.summary()}`;
+    crewBtn.classList.toggle('on', crew.mode !== 'solo');
+    crewBtn.classList.toggle('lost', crew.mode === 'join' && crew.join?.state !== 'admitted');
+    markLocks();
+    render();
+  }
+  if (crew) {
+    cleanups.push(crew.onChange(updateCrew));
+    cleanups.push(crew.onNotice((text, kind) => log(text, kind)));
+    if (lobby) cleanups.push(() => lobby.dispose());
+    updateCrew();
+  }
+
   function dispose(): void {
+    if (current === dispose) current = undefined;
     offFrame();
     offError();
     clearInterval(trendTimer);
@@ -583,6 +632,7 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
 
   icSelect.value = frame.initialCondition;
   show(windowScreen() ?? 'overview');
+  current = dispose;
   return dispose;
 }
 

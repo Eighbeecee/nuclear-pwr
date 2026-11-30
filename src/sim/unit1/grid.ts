@@ -8,6 +8,7 @@
  */
 import type { InputValues, StepContext } from '../../engine/types';
 import { fuelCentreline } from '../core/core';
+import { axialPeak } from '../core/axial';
 import { powerRangePct } from '../core/instruments';
 import { CORE } from '../primary/rcs';
 import { tsat } from '../water/water';
@@ -273,7 +274,7 @@ export function violations(s: Unit1State): string[] {
   const v: string[] = [];
   if (tsat(s.pzr.p) - s.rcs.t[CORE]! < 15) v.push('Subcooling below 15 K');
   if (s.pzr.p < 14.2 || s.pzr.p > 16.4) v.push('Pressurizer pressure outside 14.2–16.4 MPa');
-  if (fuelCentreline(s.core) > 2300) v.push('Fuel centreline above 2300 °C');
+  if (fuelCentreline(s.core, axialPeak(s.axial)) > 2300) v.push('Fuel centreline above 2300 °C');
   if (powerRangePct(s.core.kinetics.n) > 103) v.push('Power above 103 %');
   if (s.pzr.porvOpen || s.pzr.safetyOpen || s.sec.sg.some((g) => g.safetyOpen)) v.push('Relief or safety valve open');
   return v;

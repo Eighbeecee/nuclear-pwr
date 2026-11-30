@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Single-operator PWR nuclear plant simulator (Unit 1)",
+  "description": "PWR nuclear plant simulator (Unit 1), single operator or a shared crew",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -12,7 +12,9 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "check": "npm run lint && npm run typecheck && npm test",
+    "relay": "node server/relay.mjs",
+    "e2e:session": "vite build && node scripts/e2e-session.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

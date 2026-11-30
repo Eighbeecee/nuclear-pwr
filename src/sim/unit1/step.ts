@@ -27,6 +27,7 @@ import {
 } from '../params';
 import { stepCvcs } from '../primary/cvcs';
 import { applyFlashingFloor, stepPzr } from '../primary/pressurizer';
+import { stepAxial } from '../core/axial';
 import { CL, CORE, coreFlowFrac, coreModTemp, HL, loopTavg, LP, removeHotEnergy, stepPumps, stepRcs, UP } from '../primary/rcs';
 import {
   secondaryPostStep,
@@ -209,6 +210,12 @@ export function stepPlant(s: Unit1State, inputs: Readonly<InputValues>, dt: numb
     dt,
   );
   s.coreHeat = q * RATED_THERMAL_MW;
+  stepAxial(
+    s.axial,
+    { rodPos: s.core.rods.pos, boronPpm: s.boron, tIn: rcs.t[LP]!, tOut: rcs.t[CORE]!, fuelAvg: s.core.fuel.fuel, modAvg: coreModTemp(rcs) },
+    s.core.kinetics.n,
+    dt,
+  );
   const dmLoops = stepRcs(
     rcs,
     {
@@ -217,7 +224,8 @@ export function stepPlant(s: Unit1State, inputs: Readonly<InputValues>, dt: numb
       sgTsat: sgSaturationTemps(s.sec),
       sgUaFactor: sgCoverage(s.sec),
       injectionFlow: siFlow,
-      injectionEnthalpy: hL(RWST_TEMP),
+      injectionEnthalpy: hL(RWST_TEMP, pzr.p),
+      pressure: pzr.p,
     },
     dt,
   );
@@ -227,7 +235,7 @@ export function stepPlant(s: Unit1State, inputs: Readonly<InputValues>, dt: numb
   lk.sgtr = fault(s, 'SGTR') ? SGTR_K * Math.sqrt(Math.max(0, pzr.p - s.sec.sg[0]!.p)) : 0;
   lk.locaTotal += lk.loca * dt;
   lk.sgtrTotal += lk.sgtr * dt;
-  secondaryPostStep(s.sec, rcs.sgHeat, dt, ctx.emit, lk.sgtr, hL(rcs.t[HL(0)]!));
+  secondaryPostStep(s.sec, rcs.sgHeat, dt, ctx.emit, lk.sgtr, hL(rcs.t[HL(0)]!, pzr.p));
 
   // --- CVCS: automatic level control and boron feed-and-bleed; SI adds borated water
   const chargingDemand = stepLevelCtl(s.levelCtl, MODE_AUTO, pzr.level, levelProgram(tavg), s.cvcs.letdown, 0, dt);
@@ -252,9 +260,9 @@ export function stepPlant(s: Unit1State, inputs: Readonly<InputValues>, dt: numb
     pzr,
     {
       surge: netIn - spray,
-      hInsurge: hL(rcs.t[HL(0)]!),
+      hInsurge: hL(rcs.t[HL(0)]!, pzr.p),
       spray,
-      hSpray: hL(rcs.t[CL(0)]!),
+      hSpray: hL(rcs.t[CL(0)]!, pzr.p),
       heaterMW,
       porvMode: s.porvBlockClosed ? 0 : fault(s, 'PORV_STUCK') ? 2 : Number(inputs['PZR.PORV']),
     },
@@ -262,7 +270,7 @@ export function stepPlant(s: Unit1State, inputs: Readonly<InputValues>, dt: numb
   );
   // Coolant hotter than saturation flashes and props pressure up (the loops cannot void in this model).
   const flashed = applyFlashingFloor(pzr, psat(Math.max(rcs.t[CORE]!, rcs.t[UP]!)) - 0.02);
-  if (flashed > 0) removeHotEnergy(rcs, flashed / 1000);
+  if (flashed > 0) removeHotEnergy(rcs, flashed / 1000, pzr.p);
   notice(s, ctx, 'subcool', tsat(pzr.p) - rcs.t[CORE]! < 0.5, 'Core exit at saturation: subcooling margin lost');
 
   // --- Protection and alarms

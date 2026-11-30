@@ -23,6 +23,10 @@ import {
 import { CL, coreFlowFrac, HL, loopTavg } from '../primary/rcs';
 import { sgLevels } from '../secondary/secondary';
 import type { Unit1State } from './state';
+import { deltaI } from '../core/axial';
+
+/** Axial flux difference ΔI from the ex-core detectors, % of rated. */
+export const plantAfd = (s: Unit1State) => deltaI(s.axial, powerRangePct(s.core.kinetics.n));
 
 /** Largest loop ΔT as % of rated full-power ΔT. */
 export function loopDtPct(s: Unit1State): number {
@@ -47,6 +51,7 @@ export function rpsSignals(s: Unit1State, manual: boolean): RpsSignals {
     lowSetpointsBlocked: s.rps.lowSetpointsBlocked,
     tavg: loopTavg(s.rcs),
     loopDtPct: loopDtPct(s),
+    afd: plantAfd(s),
     siActive: s.esf.siActive,
   };
 }

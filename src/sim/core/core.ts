@@ -7,6 +7,7 @@ import {
   CORE_EXCESS_PCM,
   DECAY_HEAT_FRACTION,
   FUEL_CENTRELINE_FACTOR,
+  FZ_REF,
   KINETICS_SUBSTEP,
   LAMBDA_PROMPT,
   NEUTRON_SOURCE,
@@ -93,9 +94,9 @@ export function thermalPower(core: CoreState): number {
 
 export const decayHeatPower = (core: CoreState) => totalDecayHeat(core.decayHeat);
 
-/** Estimated peak fuel centreline temperature, °C. */
-export function fuelCentreline(core: CoreState): number {
-  return core.fuel.clad + FUEL_CENTRELINE_FACTOR * (core.fuel.fuel - core.fuel.clad);
+/** Estimated peak fuel centreline temperature, °C, scaled by the axial peak `fz` (the calibration is at FZ_REF). */
+export function fuelCentreline(core: CoreState, fz = FZ_REF): number {
+  return core.fuel.clad + FUEL_CENTRELINE_FACTOR * (core.fuel.fuel - core.fuel.clad) * (fz / FZ_REF);
 }
 
 /** k-effective from total reactivity. */

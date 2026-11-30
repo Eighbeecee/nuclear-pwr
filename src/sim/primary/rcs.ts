@@ -86,6 +86,8 @@ export interface RcsInputs {
   /** Injection into the lower plenum (safety injection), kg/s and kJ/kg. Its mass goes to the pressurizer balance. */
   injectionFlow?: number;
   injectionEnthalpy?: number;
+  /** RCS pressure, MPa: water properties are taken at it (nominal-pressure tables if absent). */
+  pressure?: number;
 }
 
 export const pumpHeat = (speed: number) => RCP_HEAT_MW * speed ** 3;
@@ -104,41 +106,41 @@ export function loopFlows(pumpSpeed: readonly number[], coreHeatMW: number, out:
   return out;
 }
 
-export function liquidMass(t: readonly number[]): number {
+export function liquidMass(t: readonly number[], p?: number): number {
   let m = 0;
-  for (let i = 0; i < t.length; i++) m += rhoL(t[i]!) * NODE_VOLUMES[i]!;
+  for (let i = 0; i < t.length; i++) m += rhoL(t[i]!, p) * NODE_VOLUMES[i]!;
   return m;
 }
 
 /** Heat capacity of a node including its metal, MJ/K. */
-function nodeCapacity(i: number, t: number): number {
-  return (rhoL(t) * NODE_VOLUMES[i]! * cpL(t)) / 1000 + NODE_METAL[i]!;
+function nodeCapacity(i: number, t: number, p?: number): number {
+  return (rhoL(t, p) * NODE_VOLUMES[i]! * cpL(t, p)) / 1000 + NODE_METAL[i]!;
 }
 
 /**
  * Remove energy (MJ) from the hot nodes (core exit and upper plenum), for
  * example when loop coolant flashes to steam that rises into the pressurizer.
  */
-export function removeHotEnergy(s: RcsState, mj: number): void {
-  const cCore = nodeCapacity(CORE, s.t[CORE]!);
-  const cUp = nodeCapacity(UP, s.t[UP]!);
+export function removeHotEnergy(s: RcsState, mj: number, p?: number): void {
+  const cCore = nodeCapacity(CORE, s.t[CORE]!, p);
+  const cUp = nodeCapacity(UP, s.t[UP]!, p);
   const dT = mj / (cCore + cUp);
   s.t[CORE] = s.t[CORE]! - dT;
   s.t[UP] = s.t[UP]! - dT;
 }
 
 /** Implicit node update. `hIn` kJ/kg, `w` kg/s, `q` MW. */
-function updateNode(t: number[], i: number, hIn: number, w: number, q: number, dt: number): void {
+function updateNode(t: number[], i: number, hIn: number, w: number, q: number, dt: number, p?: number): void {
   const T = t[i]!;
-  const c = nodeCapacity(i, T);
-  const cp = cpL(T);
-  t[i] = T + (dt * ((w * (hIn - hL(T))) / 1000 + q)) / (c + (dt * w * cp) / 1000);
+  const c = nodeCapacity(i, T, p);
+  const cp = cpL(T, p);
+  t[i] = T + (dt * ((w * (hIn - hL(T, p))) / 1000 + q)) / (c + (dt * w * cp) / 1000);
 }
 
 /** SG primary outlet temperature from inlet temperature, flow and secondary saturation temperature. */
-export function sgOutlet(tIn: number, w: number, tSec: number, uaFactor = 1): number {
+export function sgOutlet(tIn: number, w: number, tSec: number, uaFactor = 1, p?: number): number {
   if (w <= 1e-6) return tSec;
-  const ntu = (SG_UA * uaFactor) / ((w * cpL(tIn)) / 1000);
+  const ntu = (SG_UA * uaFactor) / ((w * cpL(tIn, p)) / 1000);
   return tSec + (tIn - tSec) * Math.exp(-ntu);
 }
 
@@ -155,30 +157,33 @@ export function stepPumps(s: RcsState, dt: number): void {
 /** Advance loop temperatures. Returns the change in loop liquid mass over the step, kg. */
 export function stepRcs(s: RcsState, inp: RcsInputs, dt: number): number {
   const t = s.t;
+  const p = inp.pressure;
+  const h = (T: number) => hL(T, p);
   loopFlows(s.pumpSpeed, inp.coreHeat, s.flow);
   const wCore = s.flow[0]! + s.flow[1]!;
 
   // Lower plenum: mixing of the cold legs; RHR heat exchanger takes suction here.
   s.rhrHeat = inp.rhrFlow > 0 ? inp.rhrFlow * RHR_UA * (t[LP]! - RHR_SINK_TEMP) : 0;
-  const hMix = wCore > 0 ? (s.flow[0]! * hL(t[CL(0)]!) + s.flow[1]! * hL(t[CL(1)]!)) / wCore : hL(t[LP]!);
+  const hMix = wCore > 0 ? (s.flow[0]! * h(t[CL(0)]!) + s.flow[1]! * h(t[CL(1)]!)) / wCore : h(t[LP]!);
   // Injected water displaces its own volume (to the pressurizer); here it only cools the plenum.
-  const qInj = inp.injectionFlow ? (inp.injectionFlow * ((inp.injectionEnthalpy ?? 0) - hL(t[LP]!))) / 1000 : 0;
-  updateNode(t, LP, hMix, wCore, qInj - s.rhrHeat, dt);
-  updateNode(t, CORE, hL(t[LP]!), wCore, inp.coreHeat, dt);
-  updateNode(t, UP, hL(t[CORE]!), wCore, 0, dt);
+  const qInj = inp.injectionFlow ? (inp.injectionFlow * ((inp.injectionEnthalpy ?? 0) - h(t[LP]!))) / 1000 : 0;
+  updateNode(t, LP, hMix, wCore, qInj - s.rhrHeat, dt, p);
+  updateNode(t, CORE, h(t[LP]!), wCore, inp.coreHeat, dt, p);
+  updateNode(t, UP, h(t[CORE]!), wCore, 0, dt, p);
 
   for (let i = 0; i < N_LOOPS; i++) {
     const w = s.flow[i]!;
-    updateNode(t, HL(i), hL(t[UP]!), w, 0, dt);
+    updateNode(t, HL(i), h(t[UP]!), w, 0, dt, p);
     // Steam generator: effectiveness-NTU heat exchange, then the outlet plenum/tube inventory mixes.
     const tIn = t[HL(i)]!;
-    const tOut = sgOutlet(tIn, w, inp.sgTsat[i]!, inp.sgUaFactor[i]!);
-    s.sgHeat[i] = (w * (hL(tIn) - hL(tOut))) / 1000;
-    updateNode(t, SG(i), hL(tOut), w, 0, dt);
-    updateNode(t, CL(i), hL(t[SG(i)]!), w, pumpHeat(s.pumpSpeed[i]!), dt);
+    const tOut = sgOutlet(tIn, w, inp.sgTsat[i]!, inp.sgUaFactor[i]!, p);
+    s.sgHeat[i] = (w * (h(tIn) - h(tOut))) / 1000;
+    updateNode(t, SG(i), h(tOut), w, 0, dt, p);
+    updateNode(t, CL(i), h(t[SG(i)]!), w, pumpHeat(s.pumpSpeed[i]!), dt, p);
   }
 
-  const m = liquidMass(t);
+  // Liquid mass at this pressure: the loops swell as pressure falls as well as when they heat.
+  const m = liquidMass(t, p);
   const dm = m - s.liquidMass;
   s.liquidMass = m;
   return dm;
@@ -196,6 +201,8 @@ export interface RcsSteadySpec {
   sink: 'sg' | 'rhr';
   temp: number;
   pumpsRunning: boolean;
+  /** RCS pressure, MPa (nominal-pressure tables if absent). */
+  pressure?: number;
 }
 
 export interface RcsSteady {
@@ -210,6 +217,9 @@ export interface RcsSteady {
 
 /** Build an exactly steady RCS state (both loops symmetric). */
 export function steadyRcs(spec: RcsSteadySpec): RcsSteady {
+  const p = spec.pressure;
+  const hL_ = (T: number) => hL(T, p);
+  const tFromHL_ = (hh: number) => tFromHL(hh, p);
   const speed = spec.pumpsRunning ? 1 : 0;
   const flow = loopFlows([speed, speed], spec.coreHeat);
   const w = flow[0]!;
@@ -229,14 +239,14 @@ export function steadyRcs(spec: RcsSteadySpec): RcsSteady {
     let th = spec.temp;
     for (let k = 0; k < 80; k++) {
       tc = 0.5 * (lo + hi);
-      th = tFromHL(hL(tc) + dhCore);
+      th = tFromHL_(hL_(tc) + dhCore);
       if ((th + tc) / 2 > spec.temp) hi = tc;
       else lo = tc;
     }
-    const tsgOut = tFromHL(hL(tc) - dhPump);
-    const e = Math.exp(-SG_UA / ((w * cpL(th)) / 1000));
+    const tsgOut = tFromHL_(hL_(tc) - dhPump);
+    const e = Math.exp(-SG_UA / ((w * cpL(th, p)) / 1000));
     sgT = (tsgOut - th * e) / (1 - e);
-    sgHeat = (w * (hL(th) - hL(tsgOut))) / 1000;
+    sgHeat = (w * (hL_(th) - hL_(tsgOut))) / 1000;
     t[LP] = tc;
     t[CORE] = th;
     t[UP] = th;
@@ -248,8 +258,8 @@ export function steadyRcs(spec: RcsSteadySpec): RcsSteady {
   } else {
     const qRhr = spec.coreHeat + 2 * qp;
     const tLp = spec.temp;
-    const tCore = tFromHL(hL(tLp) + dhCore);
-    const tCl = tFromHL(hL(tLp) + (qRhr * 1000) / (2 * w));
+    const tCore = tFromHL_(hL_(tLp) + dhCore);
+    const tCl = tFromHL_(hL_(tLp) + (qRhr * 1000) / (2 * w));
     t[LP] = tLp;
     t[CORE] = tCore;
     t[UP] = tCore;
@@ -269,7 +279,7 @@ export function steadyRcs(spec: RcsSteadySpec): RcsSteady {
     flow,
     sgHeat: [sgHeat, sgHeat],
     rhrHeat: 0,
-    liquidMass: liquidMass(t),
+    liquidMass: liquidMass(t, p),
   };
   return { rcs, sgTsat: sgT, sgHeat, rhrFlow };
 }

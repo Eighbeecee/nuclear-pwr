@@ -4,6 +4,10 @@ A browser-based pressurized water reactor simulator that one person can operate.
 
 **Status:** all planned milestones (M0–M10) are complete. The last one added an advisor that gives contextual hints when the plant needs attention, keyboard control of rods, boron, load and trip, alarm sounds, and performance work. Every screen can be shown as a modern HMI or as a 1970s analog control board, per window. Four in-game tutorials and a written [operator guide](docs/operator-guide.md) teach the operating procedures.
 
+**M11–M12:** an axial power shape (20 nodes over the point kinetics: bank tips, moderator heat-up, fuel temperature and xenon per node; axial offset, ΔI with its target band and alarm, axial xenon oscillations, the overtemperature ΔT f(ΔI) penalty), and coolant properties at the actual RCS pressure.
+
+**M13:** shared sessions. Several people on different computers and networks run one plant together as a crew: the host is the shift supervisor and gives each person control areas; everyone sees every screen, and the event log names who did what. See [Shared sessions](#shared-sessions).
+
 ## Development
 
 ```bash
@@ -24,7 +28,7 @@ npm run build      # production build in dist/
 | `src/engine/hub.ts` | Routes one simulation to several windows: frames to all, replies to the asker |
 | `src/engine/worker.ts` / `sharedWorker.ts` / `client.ts` | Dedicated and shared worker entries, and the UI-side client |
 | `src/sim/params.ts` | All plant constants (reactivity budget, kinetics data, rod worths, instrument ranges) |
-| `src/sim/core/` | Core physics: point kinetics, rods, feedback, xenon/samarium, decay heat, fuel/clad heat transfer, nuclear instruments |
+| `src/sim/core/` | Core physics: point kinetics, the axial shape (`axial.ts`), rods, feedback, xenon/samarium, decay heat, fuel/clad heat transfer, nuclear instruments |
 | `src/sim/primary/` | RCS loops and pumps (`rcs.ts`), pressurizer (`pressurizer.ts`), CVCS (`cvcs.ts`) |
 | `src/sim/water/` | IAPWS-97 water/steam property tables and the two-phase solver (`scripts/gen_water_tables.py` regenerates them) |
 | `src/sim/secondary/` | Steam generator shell side (`steamGenerator.ts`), steam header and MSIVs (`steamHeader.ts`), turbine-generator and EHC (`turbine.ts`), plant wiring, inputs and tags (`secondary.ts`) |
@@ -130,6 +134,18 @@ Always automatic: pressurizer level and letdown, SG feedwater valves, AFW valves
 
 **Multiple monitors:** **⧉ New window** in the header opens another window on the same running plant. Drag it to a second monitor and pick any screen; every window controls the same simulation, and closing one leaves the others running. This uses a SharedWorker. In browsers without it, such as Chrome on Android, the button is hidden. A separate browser tab is still an independent plant.
 
+### Shared sessions
+
+**👥 Crew** in the header runs the plant with other people, on other computers and networks.
+
+- **Hosting.** Enter your name and press **Start a session**. The plant keeps running in your browser and you are the *shift supervisor*: you alone control time, restarts, saves, scenarios, faults, grid sessions and tutorials. Invite people with a **room code** (needs a session relay, below) or an **invitation code** (no server: you send the code by chat, they send a reply code back, you paste it).
+- **Joining.** Open the link the host sent, or **Crew → Join someone’s session**, and enter the room code or paste the invitation code. The host lets each person in, as an operator or an observer.
+- **Control areas.** The host gives operators areas: *Reactor and protection*, *Primary and chemistry*, *Turbine and feed*. Each area has one holder at a time; everyone sees every screen, and controls outside your areas are greyed out. Any operator may acknowledge alarms and trip the reactor. **Free for all** lets every operator use every control; **Keep the plant at 1×** locks the speed for crew training.
+- **Who did what.** Actions go to everyone's event log with a name ("Anna: Reactor trip"). A held button (rods) stays pressed while anyone holds it and is released if its holder drops out.
+- **Dropping out and handing over.** Someone who drops out (or reloads) is let straight back in with the same areas. **Hand over the plant** moves the plant to another person's computer; with a room code everyone, the old host included, follows automatically.
+
+How it works: the host's browser runs the one and only simulation, and each person gets their own port on it over a WebRTC data channel, receiving the same frames a second local window would (ten a second). Nothing is kept in step, so nothing can drift apart. A joiner only sends inputs and commands, which the host checks against their role; they cannot read the host's files. Most home and mobile connections connect directly through a public STUN server; strict office or carrier networks may need a TURN relay, which either side can add under **Connection settings**.
+
 The alarm panel (41 annunciator windows) and the event log are always on the right. The header shows the clock, speed, key readings and trip status; the **Plant** menu holds restart, quick save/load, file export/import and the options below.
 
 **Advisor:** outside the tutorials, the advisor panel above the alarms suggests what to do when the plant needs attention: a fast startup rate, Tavg drifting with rods in manual, rods approaching the insertion limit as xenon builds, low steam generator level, a small ΔT trip margin, drifting off the grid dispatch, or how to recover after a trip. A hint appears only after its condition has lasted a while (a few seconds for urgent ones, a minute or two for advice), links to the screen with the controls, and disappears when the condition clears. Dismiss a hint with ×, or turn the advisor off in the Plant menu (`H`).
@@ -220,3 +236,7 @@ Follow the target with the turbine load setpoint, or switch on **Follow grid dis
 ## Deployment
 
 Pushes to `main` deploy to GitHub Pages through `.github/workflows/pages.yml`. Before the first deploy, enable it once in the repository: **Settings → Pages → Source: GitHub Actions**.
+
+**Session relay (optional).** Room codes need a small relay, `server/relay.mjs`: plain Node, no dependencies (`npm run relay`, port from `PORT`, default 8787). It only passes the one-off connection messages; the plant itself goes peer to peer. Host it anywhere that runs Node, then either enter its address under **Crew → Connection settings** or build the site with `VITE_SESSION_RELAY=https://your-relay` to make it the default. Without a relay, invitation codes still work.
+
+**Checking sessions end to end:** `npm run e2e:session` builds the site and runs a host and joiners in separate Chromium profiles over real WebRTC: room codes, areas, named log entries, reconnecting, hand-over and invitation codes. It needs Playwright.
